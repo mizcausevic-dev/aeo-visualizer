@@ -13,7 +13,7 @@ Paste any /.well-known/aeo.json document and see a procurement-grade rendering: 
 - **Buyer audience**: Platform Eng · AEO · search/answer-engine teams
 - **Category**: Core spec — AEO Protocol (entity declaration)
 - **License**: AGPL-3.0 for spec text; Apache-2.0 for the landing site
-- **Deployment**: GitHub Actions FTP CI/CD on push to main
+- **Deployment**: Hostinger static hosting with file-by-file deployment and public checksum verification
 
 ## Pages
 
