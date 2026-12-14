@@ -51,6 +51,8 @@ python .github/promote.py llms.txt "$OLD_SHA256" "$NEW_SHA256" --artifact releas
 gh workflow run deploy.yml --ref main -f verify=guides
 ```
 
+The manual comparison uses a standard macOS runner for the public HTTPS request. It checks the Linux package from the same run by artifact ID, digest, commit and file hashes. A timeout, non-200 response or byte difference fails verification. The comparison cannot publish. For a complete release, run `gh workflow run deploy.yml --ref main -f verify=site` and check the **Verify published AEO files** job.
+
 If a public check fails, compare the origin with the CDN before retrying. To restore an existing file, pass the deployed digest first and the saved digest second, for example `python .github/promote.py llms.txt "$NEW_SHA256" "$OLD_SHA256" --restore`. Verify the public response against the saved digest. This tool never deletes files.
 
 ## Kinetic Gain Protocol Suite
