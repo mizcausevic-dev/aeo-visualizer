@@ -1,0 +1,36 @@
+name: Measure public guide delivery
+on:
+  push:
+    branches: [fix/aeo-release-verification]
+    paths: [.github/workflows/compare-route.yml]
+permissions: {}
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - name: Time TLS and compare the existing public file
+        shell: bash
+        run: |
+          set -euo pipefail
+          for family in auto ipv4; do
+            flags=()
+            if [[ "$family" == ipv4 ]]; then flags+=(-4); fi
+            echo "Checking $family"
+            rc=0
+            curl -sS --connect-timeout 8 --max-time 16 ${flags[@]+"${flags[@]}"} \
+              --output "$RUNNER_TEMP/received" \
+              --write-out 'http=%{http_code} dns=%{time_namelookup} tcp=%{time_connect} tls=%{time_appconnect} total=%{time_total}\n' \
+              'https://aeo.kineticgain.com/llms.txt' > "$RUNNER_TEMP/timing" || rc=$?
+            cat "$RUNNER_TEMP/timing"
+            if [[ "$rc" == 28 && "$family" == auto ]]; then continue; fi
+            if [[ "$rc" != 0 ]]; then exit "$rc"; fi
+            grep -q '^http=200 ' "$RUNNER_TEMP/timing"
+            echo "c79ffc37f1d07c484378955039e1e2004da39604efbd14b29bd646a68efe103c  $RUNNER_TEMP/received" | shasum -a 256 -c -
+            exit 0
+          done
+          exit 1
