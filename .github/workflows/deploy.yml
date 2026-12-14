@@ -21,6 +21,8 @@ jobs:
     name: Validate static release
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    outputs:
+      release-id: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,31 +48,64 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > revision
           find site -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
           sha256sum --check SHA256SUMS
-      - name: Store reviewed release for the SSH operator
-        if: github.event_name == 'push'
+      - name: Store verified package for deployment or comparison
+        id: upload
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: site-${{ github.sha }}
+          name: ${{ github.event_name == 'push' && 'site' || 'comparison' }}-${{ github.sha }}
           path: ${{ runner.temp }}/release
           if-no-files-found: error
-          retention-days: 14
+          retention-days: ${{ github.event_name == 'push' && 14 || 1 }}
+
+  compare:
+    name: Verify published AEO files
+    if: github.event_name == 'workflow_dispatch'
+    needs: release
+    # The Ubuntu runner resolved the CDN hostname but timed out before TCP connected.
+    # This job reads the exact Linux build. It cannot deploy or change host settings.
+    runs-on: macos-15
+    timeout-minutes: 12
+    permissions: {}
+    steps:
+      - name: Require the artifact from this run
+        env:
+          RELEASE_ID: ${{ needs.release.outputs.release-id }}
+        run: test -n "$RELEASE_ID"
+      - name: Download this run's Linux package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.release.outputs.release-id }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/comparison
+          digest-mismatch: error
       - name: Compare deployed bytes with the selected files
-        if: github.event_name == 'workflow_dispatch'
+        shell: bash
         env:
           SCOPE: ${{ inputs.verify }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/release/site"
-          files=(llms.txt)
-          if [[ "$SCOPE" == site ]]; then
-            mapfile -d '' -t files < <(find . -type f -printf '%P\0')
-          fi
-          test "${#files[@]}" -gt 0
-          for path in "${files[@]}"; do
-            url="https://aeo.kineticgain.com/${path}"
+          cd "$RUNNER_TEMP/comparison"
+          test "$(cat revision)" = "$GITHUB_SHA"
+          shasum -a 256 -c SHA256SUMS
+          cd site
+          paths="$RUNNER_TEMP/paths"
+          case "$SCOPE" in
+            guides) printf 'llms.txt\0' > "$paths" ;;
+            site) find . -type f -print0 > "$paths" ;;
+            *) exit 1 ;;
+          esac
+          test -s "$paths"
+          while IFS= read -r -d '' path; do
+            path="${path#./}"
+            url="https://aeo.kineticgain.com/$path"
             if [[ "$path" == index.html ]]; then url='https://aeo.kineticgain.com/'; fi
-            code=$(curl -sS --retry 3 --max-time 30 -o "$RUNNER_TEMP/served" -w '%{http_code}' "$url")
-            test "$code" = 200
-            cmp -- "$path" "$RUNNER_TEMP/served"
+            code=$(curl -sS --connect-timeout 8 --retry 2 --max-time 25 \
+              -o "$RUNNER_TEMP/served" -w '%{http_code}' "$url")
+            if [[ "$code" != 200 ]]; then
+              echo "HTTP $code for $path" >&2
+              exit 1
+            fi
+            cmp "./$path" "$RUNNER_TEMP/served"
             echo "Verified $path"
-          done
+          done < "$paths"
