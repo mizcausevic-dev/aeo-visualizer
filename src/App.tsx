@@ -427,6 +427,7 @@ export default function App() {
                 </div>
                 <div className="relative">
                   <textarea
+                    aria-label="AEO document JSON"
                     value={jsonInput}
                     onChange={(e) => handleJsonUpdate(e.target.value)}
                     className="w-full h-[600px] bg-slate-950 border border-slate-800 rounded-2xl p-6 font-mono text-sm leading-relaxed text-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all resize-none"
@@ -513,7 +514,7 @@ export default function App() {
               </div>
 
               <div className="text-center text-slate-500 text-sm">
-                <p>Reference visualizer for the AEO Protocol draft v0.1 · part of the <a href="https://suite.kineticgain.com" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">Kinetic Gain Protocol Suite</a>.</p>
+                <p>Reference visualizer for the AEO Protocol draft v0.1 · part of the <a href="https://suite.kineticgain.com" target="_blank" rel="noreferrer" className="text-blue-400 underline">Kinetic Gain Protocol Suite</a>.</p>
               </div>
             </motion.div>
           )}

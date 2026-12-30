@@ -106,7 +106,7 @@ export default function SpecExplorer() {
           <span className="text-[10px] font-mono uppercase tracking-widest text-slate-500 flex items-center gap-1.5">
             <Folder size={12} /> aeo-protocol-spec
           </span>
-          <a href={`https://github.com/${REPO}`} target="_blank" rel="noreferrer" className="text-slate-500 hover:text-slate-200">
+          <a href={`https://github.com/${REPO}`} target="_blank" rel="noreferrer" aria-label="Open the spec repository on GitHub" className="text-slate-500 hover:text-slate-200">
             <Github size={14} />
           </a>
         </div>
