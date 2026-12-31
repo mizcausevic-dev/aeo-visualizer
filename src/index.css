@@ -4,6 +4,8 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Small grey labels must meet 4.5:1 on the dark panels. */
+  --color-slate-500: #7a8aa3;
 }
 
 html, body { background: #070b16; }

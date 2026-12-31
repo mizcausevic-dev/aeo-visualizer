@@ -47,7 +47,7 @@ export interface AEOAudit {
 export interface AEODocument {
   aeo_version: string;
   entity: AEOEntity;
-  authority: AEOAuthority;
+  authority?: AEOAuthority;
   claims: AEOClaim[];
   citation_preferences?: AEOCitationPreferences;
   answer_constraints?: AEOAnswerConstraints;

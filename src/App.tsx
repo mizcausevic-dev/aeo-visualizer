@@ -35,6 +35,32 @@ const Badge = ({ children, className = '' }: { children: React.ReactNode; classN
   <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${className}`}>{children}</span>
 );
 
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isStrings = (v: unknown) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+
+// Rejects shapes the views cannot draw. The authority block is optional here.
+function parseAeo(text: string): AEODocument {
+  const d = JSON.parse(text);
+  if (!isObj(d) || typeof d.aeo_version !== 'string' || !isObj(d.entity) || !Array.isArray(d.claims)) {
+    throw new Error('Missing required AEO fields (aeo_version, entity, claims)');
+  }
+  const e = d.entity;
+  if (typeof e.name !== 'string' || typeof e.type !== 'string' || !isStrings(e.aliases)) {
+    throw new Error('entity needs a text name and type; aliases must be a list of text');
+  }
+  if (!d.claims.every((c) => isObj(c) && typeof c.id === 'string' && isStrings(c.evidence))) {
+    throw new Error('every claim needs a text id; evidence must be a list of links');
+  }
+  const a = d.authority;
+  if (a !== undefined && (!isObj(a) || !isStrings(a.primary_sources) || (a.verifications !== undefined && !(Array.isArray(a.verifications) && a.verifications.every((v) => isObj(v) && typeof v.type === 'string' && typeof v.value === 'string'))))) {
+    throw new Error('authority must hold a list of primary_sources and typed verifications');
+  }
+  if (!isStrings((d.answer_constraints as any)?.must_not_include) || !isStrings((d.citation_preferences as any)?.canonical_links)) {
+    throw new Error('must_not_include and canonical_links must be lists of text');
+  }
+  return d as unknown as AEODocument;
+}
+
 const SectionHeader = ({ icon: Icon, title, subtitle }: { icon: any; title: string; subtitle?: string }) => (
   <div className="flex items-center gap-3 mb-6">
     <div className="p-2 bg-cyan-400/10 text-cyan-200 rounded-lg border border-cyan-300/20">
@@ -72,7 +98,7 @@ const ClaimCard = ({ claim, index }: { claim: AEOClaim; index: number }) => {
         </div>
       );
     }
-    if (typeof val === 'object') {
+    if (val === null || typeof val === 'object') {
       return (
         <div className="mt-2 text-xs font-mono bg-slate-950 p-2 rounded border border-slate-800 overflow-x-auto text-slate-300">
           {JSON.stringify(val, null, 2)}
@@ -174,11 +200,7 @@ export default function App() {
   const handleJsonUpdate = (val: string) => {
     setJsonInput(val);
     try {
-      const parsed = JSON.parse(val);
-      if (!parsed.aeo_version || !parsed.entity || !parsed.claims) {
-        throw new Error('Missing required AEO fields (aeo_version, entity, claims)');
-      }
-      setDoc(parsed);
+      setDoc(parseAeo(val));
       setError(null);
     } catch (err: any) {
       setError(err.message);
@@ -255,7 +277,7 @@ export default function App() {
               <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
                 <MetricCard label="Protocol" value={doc.aeo_version} detail="Current declaration version under review." />
                 <MetricCard label="Claims" value={String(doc.claims.length)} detail="Machine-readable facts with confidence labels." />
-                <MetricCard label="Freshness" value={`${doc.answer_constraints?.freshness_window_days ?? 0}d`} detail="Answer-engine freshness window." />
+                <MetricCard label="Freshness" value={doc.answer_constraints?.freshness_window_days != null ? `${doc.answer_constraints.freshness_window_days}d` : 'not set'} detail="Answer-engine freshness window." />
               </div>
             </div>
           </section>
@@ -311,22 +333,23 @@ export default function App() {
 
                 {/* Authority */}
                 <div className="rounded-[1.6rem] border border-cyan-300/10 bg-[#08111f] p-7 text-white shadow-xl">
-                  <SectionHeader icon={ShieldCheck} title="Authority" subtitle="Primary sources & ed25519 verifications" />
+                  <SectionHeader icon={ShieldCheck} title="Authority" subtitle="As declared by the publisher. This page does not verify them." />
                   <div className="space-y-6">
+                    {!doc.authority && <p className="text-sm text-slate-400">This document has no authority block.</p>}
                     <div>
-                      <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Primary Sources</h4>
+                      <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-3">Primary Sources</h4>
                       <div className="space-y-2">
-                        {doc.authority.primary_sources.map((src, i) => (
+                        {(doc.authority?.primary_sources ?? []).map((src, i) => (
                           <div key={i} className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.035] p-2 text-sm transition-colors hover:border-cyan-300/30">
-                            <CheckCircle size={14} className="text-emerald-500 shrink-0" />
+                            <LinkIcon size={14} className="text-slate-500 shrink-0" />
                             <a href={src} target="_blank" rel="noopener noreferrer" className="truncate text-slate-300 hover:text-white">{src}</a>
                           </div>
                         ))}
                       </div>
                     </div>
-                    {doc.authority.verifications && (
+                    {doc.authority?.verifications && (
                       <div>
-                        <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Verifications</h4>
+                        <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Declared identifiers</h4>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {doc.authority.verifications.map((v, i) => (
                             <div key={i} className="flex flex-col rounded-xl border border-white/10 bg-white/[0.035] p-3">
@@ -357,7 +380,7 @@ export default function App() {
                       )}
                       <div>
                         <h4 className="text-[10px] font-bold text-amber-400/70 uppercase mb-1">Freshness Window</h4>
-                        <p className="text-sm font-medium text-amber-200">{doc.answer_constraints.freshness_window_days} days</p>
+                        <p className="text-sm font-medium text-amber-200">{doc.answer_constraints.freshness_window_days != null ? `${doc.answer_constraints.freshness_window_days} days` : 'not set'}</p>
                       </div>
                     </div>
                   </div>
@@ -369,9 +392,6 @@ export default function App() {
                 <div className="min-h-full rounded-[1.6rem] border border-white/10 bg-white/[0.03] p-7 shadow-[0_24px_90px_rgba(0,0,0,0.28)]">
                   <div className="flex items-center justify-between mb-8">
                     <SectionHeader icon={Activity} title="Authoritative Claims" subtitle={`Declaring ${doc.claims.length} machine-readable facts`} />
-                    <div className="text-slate-500 flex items-center gap-2 text-xs font-medium">
-                      Status: <span className="text-emerald-400 flex items-center gap-1 font-bold">● ACTIVE</span>
-                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-4">
@@ -421,12 +441,16 @@ export default function App() {
                   <SectionHeader icon={Terminal} title="AEO Document Editor" subtitle="Paste your /.well-known/aeo.json to visualize it" />
                   {error && (
                     <div className="px-3 py-1 bg-rose-500/10 text-rose-300 border border-rose-500/30 rounded-lg text-xs font-medium flex items-center gap-2">
-                      <AlertCircle size={14} /> Invalid AEO Structure
+                      <AlertCircle size={14} /> Invalid AEO document
                     </div>
                   )}
                 </div>
+                {error && (
+                  <p role="alert" className="mb-4 break-words font-mono text-xs text-rose-300">{error}. The last valid document is still loaded.</p>
+                )}
                 <div className="relative">
                   <textarea
+                    aria-label="AEO document JSON"
                     value={jsonInput}
                     onChange={(e) => handleJsonUpdate(e.target.value)}
                     className="w-full h-[600px] bg-slate-950 border border-slate-800 rounded-2xl p-6 font-mono text-sm leading-relaxed text-slate-300 focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all resize-none"
@@ -436,7 +460,7 @@ export default function App() {
                     <button onClick={() => handleJsonUpdate(JSON.stringify(DEFAULT_EXAMPLE, null, 2))} className="px-3 py-1.5 bg-slate-800 border border-slate-700 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-700">
                       Reset Example
                     </button>
-                    <button onClick={() => { setView('visualizer'); setError(null); }} className="px-4 py-1.5 bg-blue-600 border border-blue-500 rounded-lg text-xs font-medium text-white hover:bg-blue-500 shadow-lg shadow-blue-900/40">
+                    <button onClick={() => { if (!error) setView('visualizer'); }} aria-disabled={!!error} className="px-4 py-1.5 bg-blue-600 border border-blue-500 rounded-lg text-xs font-medium text-white hover:bg-blue-500 shadow-lg shadow-blue-900/40">
                       Visualize Changes
                     </button>
                   </div>
@@ -466,7 +490,7 @@ export default function App() {
               <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 {[
                   { icon: FileText, title: 'Declare', desc: 'Publish /.well-known/aeo.json with your entity and high-fidelity, machine-readable claims.', cls: 'bg-blue-500/10 text-blue-300 border-blue-500/20' },
-                  { icon: KeyRound, title: 'Authority', desc: 'Primary sources, evidence links, and ed25519 verifications prove the claims came from you.', cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' },
+                  { icon: KeyRound, title: 'Authority', desc: 'Primary sources, evidence links and identifiers the publisher declares for the claims.', cls: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/20' },
                   { icon: Share2, title: 'Constrain & Cite', desc: 'Answer constraints (exclusions, freshness) and citation preferences govern how engines use and attribute you.', cls: 'bg-violet-500/10 text-violet-300 border-violet-500/20' },
                 ].map((p, i) => (
                   <div key={i} className="bg-slate-900/60 p-8 rounded-3xl border border-slate-800 text-center flex flex-col items-center">
@@ -490,7 +514,6 @@ export default function App() {
                     <div className="space-y-4">
                       {[
                         'Moves from "clickable links" to "canonical citations"',
-                        'ed25519 verifications prove the facts came from the domain owner',
                         'Freshness windows + exclusion lists constrain how answer engines synthesize',
                         'Protects brands from LLM hallucinations via authoritative evidence',
                       ].map((t, i) => (
@@ -513,7 +536,7 @@ export default function App() {
               </div>
 
               <div className="text-center text-slate-500 text-sm">
-                <p>Reference visualizer for the AEO Protocol draft v0.1 · part of the <a href="https://suite.kineticgain.com" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">Kinetic Gain Protocol Suite</a>.</p>
+                <p>Reference visualizer for the AEO Protocol draft v0.1 · part of the <a href="https://suite.kineticgain.com" target="_blank" rel="noreferrer" className="text-blue-400 underline">Kinetic Gain Protocol Suite</a>.</p>
               </div>
             </motion.div>
           )}
