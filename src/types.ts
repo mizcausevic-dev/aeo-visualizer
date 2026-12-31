@@ -110,9 +110,7 @@ export const DEFAULT_EXAMPLE: AEODocument = {
       "predicate": "aeo:operates",
       "value": [
         { "name": "GitVisualizer", "url": "https://gv.kineticgain.com" },
-        { "name": "MCP Sentinel", "url": "https://mcp.kineticgain.com" },
-        { "name": "RAG Sentinel", "url": "https://rag.kineticgain.com" },
-        { "name": "AgentObserve", "url": "https://observe.kineticgain.com" }
+        { "name": "mcp-kinetic-gain", "url": "https://mcp.kineticgain.com" }
       ],
       "confidence": "high"
     },
